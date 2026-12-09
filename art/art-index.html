@@ -10,7 +10,26 @@
   <body>
     <main>
       <h1>Subgeode's Art</h1>
-      <p>Subgeode's Art</p>
+      <p>
+        Contact
+        <span class="email-link">booking [at] subgeode [dot] com</span> for
+        inquiries.
+      </p>
+
+      <script>
+        (function () {
+          var user = "booking";
+          var domain = ["subgeode", "com"].join(".");
+          var address = user + "@" + domain;
+
+          document.querySelectorAll(".email-link").forEach(function (el) {
+            var a = document.createElement("a");
+            a.href = "mailto:" + address;
+            a.textContent = address;
+            el.replaceWith(a);
+          });
+        })();
+      </script>
       <p><a href="2026-11-25/2026-11-25.html">2026-11-25</a></p>
       <p><a href="2026-11-23/2026-11-23.html">2026-11-23</a></p>
     </main>

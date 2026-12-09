@@ -12,7 +12,26 @@
       <h1>SUBGEODE</h1>
       <p>Welcome to Subgeode's website!</p>
       <p>Subgeode is a DJ and artist based in the Pacific Northwest.</p>
-      <p>Contact booking@subgeode.com for inquiries.</p>
+      <p>
+        Contact
+        <span class="email-link">booking [at] subgeode [dot] com</span> for
+        inquiries.
+      </p>
+
+      <script>
+        (function () {
+          var user = "booking";
+          var domain = ["subgeode", "com"].join(".");
+          var address = user + "@" + domain;
+
+          document.querySelectorAll(".email-link").forEach(function (el) {
+            var a = document.createElement("a");
+            a.href = "mailto:" + address;
+            a.textContent = address;
+            el.replaceWith(a);
+          });
+        })();
+      </script>
       <p><a href="flyers/flyers-index.html">Subgeode's Flyers</a></p>
       <p><a href="art/art-index.html">Subgeode's Art</a></p>
     </main>

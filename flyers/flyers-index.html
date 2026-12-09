@@ -16,7 +16,26 @@
     <main>
       <h1>SUBGEODE'S FLYERS</h1>
       <div id="flyers-list-div">
-        <p>Contact booking@subgeode.com for inquiries.</p>
+        <p>
+          Contact
+          <span class="email-link">booking [at] subgeode [dot] com</span> for
+          inquiries.
+        </p>
+
+        <script>
+          (function () {
+            var user = "booking";
+            var domain = ["subgeode", "com"].join(".");
+            var address = user + "@" + domain;
+
+            document.querySelectorAll(".email-link").forEach(function (el) {
+              var a = document.createElement("a");
+              a.href = "mailto:" + address;
+              a.textContent = address;
+              el.replaceWith(a);
+            });
+          })();
+        </script>
         <p>Event flyers featuring Subgeode:</p>
         <p>&lpar;flyers designed by various visual artists&rpar;</p>
         <p><a href="2026-12-5.html">2026-12-5 Tribe XR December Raid</a></p>
