@@ -53,6 +53,7 @@ button:disabled{opacity:.4}
 <button id="keep">Save look</button>
 <button id="drop" hidden>Delete look</button>
 </div>
+<label>Photo video: <span id="durv">10 s</span><input id="dur" type="range" min="3" max="60" step="1" value="10"></label>
 <div class="row">
 <button id="rec" disabled>Record</button>
 <button id="snap" disabled>Snapshot</button>
@@ -131,7 +132,7 @@ else{
   const tex=()=>{const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);for(const [k,x] of [[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE],[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR]])gl.texParameteri(gl.TEXTURE_2D,k,x);return t};
   const src=tex();let buf=[],n=0;
   const size=()=>{buf=[0,1].map(()=>{const t=tex();gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,c.width,c.height,0,gl.RGBA,gl.UNSIGNED_BYTE,null);const f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);return{t,f}})};
-  fit=(w,h)=>{const s=Math.min(1,960/Math.max(w,h));c.width=Math.round(w*s);c.height=Math.round(h*s);size()};
+  fit=(w,h)=>{const s=Math.min(1,960/Math.max(w,h));c.width=Math.max(2,Math.round(w*s/2)*2);c.height=Math.max(2,Math.round(h*s/2)*2);size()};
   v.onloadedmetadata=()=>fit(v.videoWidth,v.videoHeight);
   let phase=0,last=0;
   draw=ms=>{
@@ -161,6 +162,18 @@ function sound(){
   if(ac)ac.resume();
   v.muted=false;
 }
+$('dur').oninput=e=>$('durv').textContent=e.target.value+' s';
+async function toMp4(raw){
+  const M=await import('https://cdn.jsdelivr.net/npm/mediabunny@1.66.5/dist/bundles/mediabunny.min.mjs');
+  const input=new M.Input({source:new M.BlobSource(raw),formats:M.ALL_FORMATS});
+  const output=new M.Output({format:new M.Mp4OutputFormat({fastStart:'in-memory'}),target:new M.BufferTarget()});
+  const job=await M.Conversion.init({input,output,
+    video:{codec:'avc',frameRate:30,bitrate:8e6,forceTranscode:true},
+    audio:{codec:'aac',bitrate:192e3}});
+  if(!job.isValid||job.discardedTracks.length)throw new Error('this browser can’t encode H.264 with AAC');
+  await job.execute();
+  return new Blob([output.target.buffer],{type:'video/mp4'});
+}
 $('file').onchange=e=>{
   const f=e.target.files[0];if(!f)return;
   if(rec&&rec.state==='recording')rec.stop();
@@ -175,7 +188,7 @@ $('file').onchange=e=>{
       small.width=Math.round(img.width*s);small.height=Math.round(img.height*s);
       small.getContext('2d').drawImage(img,0,0,small.width,small.height);
       media=small;fit(small.width,small.height);
-      $('rec').disabled=$('snap').disabled=!gl;msg('Snapshot saves a still. Record makes a 10-second video.');
+      $('rec').disabled=$('snap').disabled=!gl;msg('Snapshot saves a still. Set the length below, then tap Record.');
     };
     img.onerror=()=>msg('That photo couldn’t be opened. Try another one.');
     img.src=url;
@@ -194,13 +207,21 @@ $('rec').onclick=()=>{
     if(video)sound();
     const stream=c.captureStream(30);
     if(video&&out)out.stream.getAudioTracks().forEach(t=>stream.addTrack(t));
-    const type=['video/mp4','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
+    const type=['video/mp4;codecs=avc1.42E01F,mp4a.40.2','video/mp4','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
     rec=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:8e6});
     const parts=[];
     rec.ondataavailable=e=>parts.push(e.data);
-    rec.onstop=()=>{clearTimeout(timer);blob=new Blob(parts,{type});if(media===v){v.loop=true;v.play()}$('save').textContent='Save video';$('rec').textContent='Record';$('save').hidden=false;msg('Recording ready. Tap Save video.')};
+    rec.onstop=async()=>{
+      clearTimeout(timer);const raw=new Blob(parts,{type});
+      if(media===v){v.loop=true;v.play()}
+      $('rec').textContent='Record';$('rec').disabled=true;msg('Converting to a standard MP4. Keep this page open.');
+      let note='';
+      try{blob=await toMp4(raw)}
+      catch(e){blob=raw;note=' Conversion failed, so this is the unconverted recording ('+e.message+').'}
+      $('rec').disabled=false;$('save').textContent='Save video';$('save').hidden=false;msg('Recording ready. Tap Save video.'+note);
+    };
     if(video){v.loop=false;v.currentTime=0;v.play()}rec.start(1000);
-    if(!video){const r=rec;timer=setTimeout(()=>{if(r.state==='recording')r.stop()},10000)}
+    if(!video){const r=rec;timer=setTimeout(()=>{if(r.state==='recording')r.stop()},$('dur').value*1000)}
     $('save').hidden=true;$('rec').textContent='Stop';msg('Recording. Keep this page open until it finishes.');
   }catch(e){msg('Recording failed: '+e.message)}
 };
