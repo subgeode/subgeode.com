@@ -21,7 +21,9 @@ html{scroll-padding-top:env(safe-area-inset-top,0px)}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px system-ui,sans-serif}
 main{max-width:34rem;margin:auto;padding:16px}
 h1{margin:0 0 12px;font-size:1.6rem}
-canvas{display:block;max-width:100%;max-height:55vh;margin:0 auto 12px;background:#000}
+canvas{display:block;max-width:100%;max-height:42vh;margin:0 auto;background:#000}
+#stage{position:sticky;top:env(safe-area-inset-top,0px);z-index:1;background:var(--bg);padding:4px 0 8px}
+@media(orientation:landscape){canvas{max-height:60vh}}
 video{position:fixed;width:1px;height:1px;opacity:0;pointer-events:none}
 label{display:grid;grid-template-columns:8rem 1fr;align-items:center;min-height:40px}
 input[type=range]{width:100%;accent-color:var(--acc)}
@@ -37,10 +39,10 @@ button:disabled{opacity:.4}
 <body>
 <main>
 <h1>Psyche</h1>
-<canvas id="c" width="640" height="360"></canvas>
+<div id="stage"><canvas id="c" width="640" height="360"></canvas></div>
 <video id="v" playsinline muted loop></video>
 <div class="row">
-<label class="pick" style="display:block;min-height:0">Choose video<input id="file" type="file" accept="video/*"></label>
+<label class="pick" style="display:block;min-height:0">Choose video or photo<input id="file" type="file" accept="video/*,image/*"></label>
 <button id="play" disabled>Play with sound</button>
 <button id="rand">Randomize</button>
 </div>
@@ -53,9 +55,10 @@ button:disabled{opacity:.4}
 </div>
 <div class="row">
 <button id="rec" disabled>Record</button>
+<button id="snap" disabled>Snapshot</button>
 <button id="save" hidden>Save video</button>
 </div>
-<p id="msg" role="status">Choose a short clip to start.</p>
+<p id="msg" role="status">Choose a short clip or a photo to start.</p>
 </main>
 <script>
 const $=id=>document.getElementById(id), c=$('c'), v=$('v'), msg=t=>$('msg').textContent=t;
@@ -94,7 +97,7 @@ $('drop').onclick=()=>{delete mine[current];store();list();$('drop').hidden=true
 list();
 
 const gl=c.getContext('webgl');
-let draw=()=>{};
+let draw=()=>{},fit=()=>{},media=v,timer;
 if(!gl) msg('This browser can’t run the effects (WebGL is unavailable).');
 else{
   const vs='attribute vec2 p;varying vec2 u;void main(){u=p*.5+.5;gl_Position=vec4(p,0,1);}';
@@ -128,15 +131,16 @@ else{
   const tex=()=>{const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);for(const [k,x] of [[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE],[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR]])gl.texParameteri(gl.TEXTURE_2D,k,x);return t};
   const src=tex();let buf=[],n=0;
   const size=()=>{buf=[0,1].map(()=>{const t=tex();gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,c.width,c.height,0,gl.RGBA,gl.UNSIGNED_BYTE,null);const f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);return{t,f}})};
-  v.onloadedmetadata=()=>{const s=Math.min(1,960/Math.max(v.videoWidth,v.videoHeight));c.width=Math.round(v.videoWidth*s);c.height=Math.round(v.videoHeight*s);size()};
+  fit=(w,h)=>{const s=Math.min(1,960/Math.max(w,h));c.width=Math.round(w*s);c.height=Math.round(h*s);size()};
+  v.onloadedmetadata=()=>fit(v.videoWidth,v.videoHeight);
   let phase=0,last=0;
   draw=ms=>{
     phase=(phase+Math.min(ms-last,100)/1000*val.hue*3)%(2*Math.PI);last=ms;
-    if(!buf.length||v.readyState<2)return;
+    if(!buf.length||(media===v&&v.readyState<2))return;
     gl.viewport(0,0,c.width,c.height);
     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,src);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
-    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,v);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,media);
     gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,buf[1-n].t);
     gl.useProgram(A);const U=k=>gl.getUniformLocation(A,k);
     gl.uniform1i(U('prev'),1);gl.uniform1f(U('t'),ms/1000);gl.uniform1f(U('asp'),c.width/c.height);
@@ -161,8 +165,24 @@ $('file').onchange=e=>{
   const f=e.target.files[0];if(!f)return;
   if(rec&&rec.state==='recording')rec.stop();
   if(url)URL.revokeObjectURL(url);
-  url=URL.createObjectURL(f);v.src=url;v.muted=true;v.loop=true;v.play().catch(()=>{});
-  $('play').disabled=$('rec').disabled=!gl;$('save').hidden=true;msg('Move the sliders to shape it.');
+  url=URL.createObjectURL(f);$('save').hidden=true;
+  $('play').disabled=$('rec').disabled=$('snap').disabled=true;
+  if(f.type.startsWith('image/')){
+    v.pause();v.removeAttribute('src');v.load();
+    const img=new Image();
+    img.onload=()=>{
+      const s=Math.min(1,960/Math.max(img.width,img.height)),small=document.createElement('canvas');
+      small.width=Math.round(img.width*s);small.height=Math.round(img.height*s);
+      small.getContext('2d').drawImage(img,0,0,small.width,small.height);
+      media=small;fit(small.width,small.height);
+      $('rec').disabled=$('snap').disabled=!gl;msg('Snapshot saves a still. Record makes a 10-second video.');
+    };
+    img.onerror=()=>msg('That photo couldn’t be opened. Try another one.');
+    img.src=url;
+  }else{
+    media=v;v.src=url;v.muted=true;v.loop=true;v.play().catch(()=>{});
+    $('play').disabled=$('rec').disabled=$('snap').disabled=!gl;msg('Move the sliders to shape it.');
+  }
 };
 v.onerror=()=>msg('That video couldn’t be opened. Try another clip.');
 $('play').onclick=()=>{sound();v.play()};
@@ -170,21 +190,27 @@ $('rec').onclick=()=>{
   if(rec&&rec.state==='recording'){rec.stop();return}
   if(!window.MediaRecorder||!c.captureStream){msg('This browser can’t record. Try iPhone screen recording instead.');return}
   try{
-    sound();
+    const video=media===v;
+    if(video)sound();
     const stream=c.captureStream(30);
-    if(out)out.stream.getAudioTracks().forEach(t=>stream.addTrack(t));
+    if(video&&out)out.stream.getAudioTracks().forEach(t=>stream.addTrack(t));
     const type=['video/mp4','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
     rec=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:8e6});
     const parts=[];
     rec.ondataavailable=e=>parts.push(e.data);
-    rec.onstop=()=>{blob=new Blob(parts,{type});v.loop=true;v.play();$('rec').textContent='Record';$('save').hidden=false;msg('Recording ready. Tap Save video.')};
-    v.loop=false;v.currentTime=0;v.play();rec.start(1000);
+    rec.onstop=()=>{clearTimeout(timer);blob=new Blob(parts,{type});if(media===v){v.loop=true;v.play()}$('save').textContent='Save video';$('rec').textContent='Record';$('save').hidden=false;msg('Recording ready. Tap Save video.')};
+    if(video){v.loop=false;v.currentTime=0;v.play()}rec.start(1000);
+    if(!video){const r=rec;timer=setTimeout(()=>{if(r.state==='recording')r.stop()},10000)}
     $('save').hidden=true;$('rec').textContent='Stop';msg('Recording. Keep this page open until it finishes.');
   }catch(e){msg('Recording failed: '+e.message)}
 };
 v.onended=()=>{if(rec&&rec.state==='recording')rec.stop()};
+$('snap').onclick=()=>{
+  draw(performance.now());
+  c.toBlob(b=>{blob=b;$('save').textContent='Save photo';$('save').hidden=false;msg('Snapshot ready. Tap Save photo.')},'image/jpeg',.92);
+};
 $('save').onclick=async()=>{
-  const name='psyche.'+(blob.type.includes('mp4')?'mp4':'webm');
+  const name='psyche.'+(blob.type.includes('jpeg')?'jpg':blob.type.includes('mp4')?'mp4':'webm');
   const file=new File([blob],name,{type:blob.type.split(';')[0]});
   if(navigator.canShare&&navigator.canShare({files:[file]})){
     try{await navigator.share({files:[file]});return}
