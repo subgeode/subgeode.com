@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Psyche video art</title>
+<meta name="claude:search" content="Turn a video into psychedelic video art in the browser. Choose a clip, adjust color cycling, kaleidoscope, twirl, ripple, neon edges and motion trails with sliders, then record and save the result. A video filter and effects editor.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Psyche video art">
+<meta property="og:description" content="Turn your videos into psychedelic video art.">
+<meta property="og:url" content="https://subgeode.com/psyche">
+<meta property="og:image" content="https://subgeode.com/psyche/psyche-thumbnail.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+:root{box-sizing:border-box;--bg:#fbf7ff;--ink:#210b35;--acc:#b5128f;--on:#fff;color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#160622;--ink:#f6eaff;--acc:#ff5fd2;--on:#210b35;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#160622;--ink:#f6eaff;--acc:#ff5fd2;--on:#210b35;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px system-ui,sans-serif}
+main{max-width:34rem;margin:auto;padding:16px}
+h1{margin:0 0 12px;font-size:1.6rem}
+canvas{display:block;max-width:100%;max-height:55vh;margin:0 auto 12px;background:#000}
+video{position:fixed;width:1px;height:1px;opacity:0;pointer-events:none}
+label{display:grid;grid-template-columns:8rem 1fr;align-items:center;min-height:40px}
+input[type=range]{width:100%;accent-color:var(--acc)}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+button,.pick{font:inherit;padding:10px 14px;border:2px solid var(--acc);border-radius:8px;background:none;color:var(--ink);cursor:pointer}
+.pick{background:var(--acc);color:var(--on)}
+button:disabled{opacity:.4}
+#file{position:absolute;opacity:0;width:1px}
+.pick:focus-within{outline:3px solid var(--ink)}
+</style>
+</head>
+<body>
+<main>
+<h1>Psyche</h1>
+<canvas id="c" width="640" height="360"></canvas>
+<video id="v" playsinline muted loop></video>
+<div class="row">
+<label class="pick" style="display:block;min-height:0">Choose video<input id="file" type="file" accept="video/*"></label>
+<button id="play" disabled>Play with sound</button>
+<button id="rand">Randomize</button>
+</div>
+<div id="sliders"></div>
+<div class="row">
+<button id="rec" disabled>Record</button>
+<button id="save" hidden>Save video</button>
+</div>
+<p id="msg" role="status">Choose a short clip to start.</p>
+</main>
+<script>
+const $=id=>document.getElementById(id), c=$('c'), v=$('v'), msg=t=>$('msg').textContent=t;
+const P=[['hue','Color cycling',.3],['sat','Saturation',.5],['kal','Kaleidoscope',0],['twirl','Twirl',.25],['rip','Ripple',.2],['neon','Neon edges',.35],['trail','Motion trails',.5]];
+const val={};
+for(const [k,n,d] of P){
+  val[k]=d;
+  const l=document.createElement('label'); l.textContent=n;
+  const i=document.createElement('input'); Object.assign(i,{type:'range',min:0,max:1,step:.01,value:d,id:k});
+  i.oninput=()=>val[k]=+i.value; l.append(i); $('sliders').append(l);
+}
+$('rand').onclick=()=>{for(const [k] of P){val[k]=Math.random()*(k==='trail'?.9:1);$(k).value=val[k]}};
+
+const gl=c.getContext('webgl');
+let draw=()=>{};
+if(!gl) msg('This browser can’t run the effects (WebGL is unavailable).');
+else{
+  const vs='attribute vec2 p;varying vec2 u;void main(){u=p*.5+.5;gl_Position=vec4(p,0,1);}';
+  const fx=`precision mediump float;varying vec2 u;uniform sampler2D vid,prev;uniform float t,asp,hue,sat,kal,twirl,rip,neon,trail;
+  vec3 S(vec2 q){return texture2D(vid,1.-abs(mod(q,2.)-1.)).rgb;}
+  void main(){
+    vec2 p=(u-.5)*vec2(asp,1.);float r=length(p),a=atan(p.y,p.x);
+    a+=twirl*4.*sin(t*.8)*max(0.,.7-r);
+    if(kal>.05){float s=6.2832/floor(2.+kal*10.);a=abs(mod(a+t*.15,s)-s*.5);}
+    r+=rip*.04*sin(r*30.-t*4.);
+    vec2 q=vec2(cos(a),sin(a))*r/vec2(asp,1.)+.5;
+    vec3 col=S(q);
+    float e=length(col-S(q+vec2(.004,0.)))+length(col-S(q+vec2(0.,.004)));
+    col+=neon*e*3.*(.5+.5*cos(t*2.+vec3(0.,2.1,4.2)+r*8.));
+    col=mix(vec3(dot(col,vec3(.3,.59,.11))),col,1.+sat*2.);
+    float h=t*hue*3.;vec3 k=vec3(.57735);
+    col=col*cos(h)+cross(k,col)*sin(h)+k*dot(k,col)*(1.-cos(h));
+    vec3 old=texture2D(prev,(u-.5)*.985+.5).rgb;
+    gl_FragColor=vec4(max(clamp(col,0.,1.),old*trail*.96-.004),1.);
+  }`;
+  const copy='precision mediump float;varying vec2 u;uniform sampler2D vid;void main(){gl_FragColor=texture2D(vid,u);}';
+  const prog=f=>{const p=gl.createProgram();for(const [type,src] of [[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,f]]){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);gl.attachShader(p,s)}gl.bindAttribLocation(p,0,'p');gl.linkProgram(p);return p};
+  const A=prog(fx), B=prog(copy);
+  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+  const tex=()=>{const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);for(const [k,x] of [[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE],[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR]])gl.texParameteri(gl.TEXTURE_2D,k,x);return t};
+  const src=tex();let buf=[],n=0;
+  const size=()=>{buf=[0,1].map(()=>{const t=tex();gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,c.width,c.height,0,gl.RGBA,gl.UNSIGNED_BYTE,null);const f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);return{t,f}})};
+  v.onloadedmetadata=()=>{const s=Math.min(1,960/Math.max(v.videoWidth,v.videoHeight));c.width=Math.round(v.videoWidth*s);c.height=Math.round(v.videoHeight*s);size()};
+  draw=ms=>{
+    if(!buf.length||v.readyState<2)return;
+    gl.viewport(0,0,c.width,c.height);
+    gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,src);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,v);
+    gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,buf[1-n].t);
+    gl.useProgram(A);const U=k=>gl.getUniformLocation(A,k);
+    gl.uniform1i(U('prev'),1);gl.uniform1f(U('t'),ms/1000);gl.uniform1f(U('asp'),c.width/c.height);
+    for(const k in val)gl.uniform1f(U(k),val[k]);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,buf[n].f);gl.drawArrays(gl.TRIANGLES,0,3);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.useProgram(B);
+    gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,buf[n].t);gl.drawArrays(gl.TRIANGLES,0,3);
+    n=1-n;
+  };
+}
+(function loop(ms){draw(ms||0);requestAnimationFrame(loop)})();
+
+let url,ac,out,rec,blob;
+function sound(){
+  const AC=window.AudioContext||window.webkitAudioContext;
+  if(!ac&&AC){ac=new AC();out=ac.createMediaStreamDestination();const s=ac.createMediaElementSource(v);s.connect(ac.destination);s.connect(out)}
+  if(ac)ac.resume();
+  v.muted=false;
+}
+$('file').onchange=e=>{
+  const f=e.target.files[0];if(!f)return;
+  if(rec&&rec.state==='recording')rec.stop();
+  if(url)URL.revokeObjectURL(url);
+  url=URL.createObjectURL(f);v.src=url;v.muted=true;v.loop=true;v.play().catch(()=>{});
+  $('play').disabled=$('rec').disabled=!gl;$('save').hidden=true;msg('Move the sliders to shape it.');
+};
+v.onerror=()=>msg('That video couldn’t be opened. Try another clip.');
+$('play').onclick=()=>{sound();v.play()};
+$('rec').onclick=()=>{
+  if(rec&&rec.state==='recording'){rec.stop();return}
+  if(!window.MediaRecorder||!c.captureStream){msg('This browser can’t record. Try iPhone screen recording instead.');return}
+  try{
+    sound();
+    const stream=c.captureStream(30);
+    if(out)out.stream.getAudioTracks().forEach(t=>stream.addTrack(t));
+    const type=['video/mp4','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
+    rec=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:8e6});
+    const parts=[];
+    rec.ondataavailable=e=>parts.push(e.data);
+    rec.onstop=()=>{blob=new Blob(parts,{type});v.loop=true;v.play();$('rec').textContent='Record';$('save').hidden=false;msg('Recording ready. Tap Save video.')};
+    v.loop=false;v.currentTime=0;v.play();rec.start(1000);
+    $('save').hidden=true;$('rec').textContent='Stop';msg('Recording. Keep this page open until it finishes.');
+  }catch(e){msg('Recording failed: '+e.message)}
+};
+v.onended=()=>{if(rec&&rec.state==='recording')rec.stop()};
+$('save').onclick=async()=>{
+  const name='psyche.'+(blob.type.includes('mp4')?'mp4':'webm');
+  const file=new File([blob],name,{type:blob.type.split(';')[0]});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){
+    try{await navigator.share({files:[file]});return}
+    catch(e){if(e.name==='AbortError')return}
+  }
+  const l=document.createElement('a');l.href=URL.createObjectURL(file);l.download=name;
+  document.body.append(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(l.href),60000);
+};
+</script>
+</body>
+</html>
