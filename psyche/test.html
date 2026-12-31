@@ -59,12 +59,12 @@ button:disabled{opacity:.4}
 </main>
 <script>
 const $=id=>document.getElementById(id), c=$('c'), v=$('v'), msg=t=>$('msg').textContent=t;
-const P=[['hue','Color cycling',.3],['sat','Saturation',.5],['kal','Kaleidoscope',0],['twirl','Twirl',.25],['rip','Ripple',.2],['neon','Neon edges',.35],['trail','Motion trails',.5]];
+const P=[['hue','Hue speed',.3],['sat','Saturation',.5],['kal','Kaleidoscope',0],['twirl','Twirl',.25],['rip','Ripple',.2],['neon','Neon edges',.35],['trail','Motion trails',.5]];
 const val={};
 for(const [k,n,d] of P){
   val[k]=d;
   const l=document.createElement('label'); l.textContent=n;
-  const i=document.createElement('input'); Object.assign(i,{type:'range',min:0,max:1,step:.01,value:d,id:k});
+  const i=document.createElement('input'); Object.assign(i,{type:'range',min:0,max:k==='hue'?2:1,step:.01,value:d,id:k});
   i.oninput=()=>val[k]=+i.value; l.append(i); $('sliders').append(l);
 }
 $('rand').onclick=()=>{for(const [k] of P){val[k]=Math.random()*(k==='trail'?.9:1);$(k).value=val[k]}};
@@ -98,7 +98,7 @@ let draw=()=>{};
 if(!gl) msg('This browser can’t run the effects (WebGL is unavailable).');
 else{
   const vs='attribute vec2 p;varying vec2 u;void main(){u=p*.5+.5;gl_Position=vec4(p,0,1);}';
-  const fx=`precision mediump float;varying vec2 u;uniform sampler2D vid,prev;uniform float t,asp,hue,sat,kal,twirl,rip,neon,trail;
+  const fx=`precision mediump float;varying vec2 u;uniform sampler2D vid,prev;uniform float t,asp,phase,sat,kal,twirl,rip,neon,trail;
   vec3 S(vec2 q){return texture2D(vid,1.-abs(mod(q,2.)-1.)).rgb;}
   void main(){
     vec2 p=(u-.5)*vec2(asp,1.);float r=length(p),a=atan(p.y,p.x);
@@ -110,7 +110,7 @@ else{
     float e=length(col-S(q+vec2(.004,0.)))+length(col-S(q+vec2(0.,.004)));
     col+=neon*e*3.*(.5+.5*cos(t*2.+vec3(0.,2.1,4.2)+r*8.));
     col=mix(vec3(dot(col,vec3(.3,.59,.11))),col,1.+sat*2.);
-    float h=t*hue*3.;vec3 k=vec3(.57735);
+    float h=phase;vec3 k=vec3(.57735);
     col=col*cos(h)+cross(k,col)*sin(h)+k*dot(k,col)*(1.-cos(h));
     vec3 old=texture2D(prev,(u-.5)*.985+.5).rgb;
     gl_FragColor=vec4(max(clamp(col,0.,1.),old*trail*.96-.004),1.);
@@ -125,7 +125,9 @@ else{
   const src=tex();let buf=[],n=0;
   const size=()=>{buf=[0,1].map(()=>{const t=tex();gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,c.width,c.height,0,gl.RGBA,gl.UNSIGNED_BYTE,null);const f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);return{t,f}})};
   v.onloadedmetadata=()=>{const s=Math.min(1,960/Math.max(v.videoWidth,v.videoHeight));c.width=Math.round(v.videoWidth*s);c.height=Math.round(v.videoHeight*s);size()};
+  let phase=0,last=0;
   draw=ms=>{
+    phase=(phase+Math.min(ms-last,100)/1000*val.hue*3)%(2*Math.PI);last=ms;
     if(!buf.length||v.readyState<2)return;
     gl.viewport(0,0,c.width,c.height);
     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,src);
@@ -134,6 +136,7 @@ else{
     gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,buf[1-n].t);
     gl.useProgram(A);const U=k=>gl.getUniformLocation(A,k);
     gl.uniform1i(U('prev'),1);gl.uniform1f(U('t'),ms/1000);gl.uniform1f(U('asp'),c.width/c.height);
+    gl.uniform1f(U('phase'),phase);
     for(const k in val)gl.uniform1f(U(k),val[k]);
     gl.bindFramebuffer(gl.FRAMEBUFFER,buf[n].f);gl.drawArrays(gl.TRIANGLES,0,3);
     gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.useProgram(B);
