@@ -21,7 +21,7 @@ html{scroll-padding-top:env(safe-area-inset-top,0px)}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px system-ui,sans-serif}
 main{max-width:34rem;margin:auto;padding:16px}
 h1{margin:0 0 12px;font-size:1.6rem}
-canvas{display:block;max-width:100%;max-height:42vh;margin:0 auto;background:#000}
+canvas{touch-action:none;display:block;max-width:100%;max-height:42vh;margin:0 auto;background:#000}
 #stage{position:sticky;top:env(safe-area-inset-top,0px);z-index:1;background:var(--bg);padding:4px 0 8px}
 @media(orientation:landscape){canvas{max-height:60vh}}
 video{position:fixed;width:1px;height:1px;opacity:0;pointer-events:none}
@@ -29,6 +29,8 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc)}
 label{display:grid;grid-template-columns:8rem 1fr;align-items:center;min-height:40px}
 input[type=range]{width:100%;accent-color:var(--acc)}
 #pname{font:inherit;min-width:0;flex:1;padding:10px;border:2px solid var(--acc);border-radius:8px;background:var(--bg);color:var(--ink)}
+details{border-bottom:1px solid var(--acc)}
+summary{padding:12px 0;font-weight:700;cursor:pointer}
 .row{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
 button,.pick{font:inherit;padding:10px 14px;border:2px solid var(--acc);border-radius:8px;background:none;color:var(--ink);cursor:pointer}
 .pick{background:var(--acc);color:var(--on)}
@@ -48,8 +50,10 @@ button:disabled{opacity:.4}
 <label class="pick" style="display:block;min-height:0">Choose video or photo<input id="file" type="file" accept="video/*,image/*"></label>
 <button id="play" disabled>Play with sound</button>
 <button id="rand">Randomize</button>
+<button id="reset">Reset</button>
 </div>
 <div class="row" id="presets" aria-label="Presets"></div>
+<p>Drag on the picture to move the effect center.</p>
 <div id="sliders"></div>
 <div class="row">
 <input id="pname" placeholder="Name this look" maxlength="24" aria-label="Name this look">
@@ -70,7 +74,7 @@ button:disabled{opacity:.4}
 </main>
 <script>
 const $=id=>document.getElementById(id), c=$('c'), v=$('v'), msg=t=>$('msg').textContent=t;
-const P=[['hue','Hue speed',.3],['sat','Saturation',.5],['kal','Kaleidoscope',0],['twirl','Twirl',.25],['rip','Ripple',.2],['neon','Neon edges',.35],['trail','Motion trails',.5],['split','RGB split',0],['melt','Liquid melt',0],['zoom','Zoom tunnel',0],['pix','Pixelate',0]];
+const P=[['hue','Hue speed',.3],['sat','Saturation',.75],['kal','Kaleidoscope',0],['twirl','Twirl',.25],['rip','Ripple',.2],['neon','Neon edges',.35],['trail','Motion trails',.5],['split','RGB split',0],['melt','Liquid melt',0],['zoom','Zoom tunnel',0],['pix','Pixelate',0],['bri','Brightness',.5],['con','Contrast',.5],['gam','Gamma',.5],['spd','Motion speed',.5],['shift','Color shift',0],['amt','Effect mix',1]];
 const val={};
 for(const [k,n,d] of P){
   val[k]=d;
@@ -78,7 +82,11 @@ for(const [k,n,d] of P){
   const i=document.createElement('input'); Object.assign(i,{type:'range',min:0,max:k==='hue'?2:1,step:.01,value:d,id:k});
   i.oninput=()=>val[k]=+i.value; l.append(i); $('sliders').append(l);
 }
-$('rand').onclick=()=>{for(const [k] of P){val[k]=Math.random()*(k==='trail'?.9:1);$(k).value=val[k]}};
+for(const [name,keys] of [['Color',['hue','shift','sat','bri','con','gam','neon','split']],['Shape',['kal','twirl','pix']],['Motion',['spd','rip','melt','zoom','trail']]]){
+  const d=document.createElement('details'),h=document.createElement('summary');
+  h.textContent=name;d.open=name==='Color';d.append(h,...keys.map(k=>$(k).parentNode));$('sliders').append(d);
+}
+$('rand').onclick=()=>{for(const [k] of P){if(['bri','con','gam','amt'].includes(k))continue;val[k]=Math.random()*(k==='trail'?.9:1);$(k).value=val[k]}};
 
 // values follow the order of P
 const built={'Liquid':[.15,.5,0,.45,.8,.1,.7],'Neon Dream':[.35,.8,0,.15,.15,.9,.6],'Mirror Temple':[.2,.6,.6,.2,.1,.4,.35],'Acid Trip':[.9,1,.35,.7,.5,.6,.8],'Ghost':[.05,.15,0,.1,.25,.2,.97],'Meltdown':[.3,.6,0,.2,.2,.3,.6,.5,.9,0,0],'Wormhole':[.4,.7,.4,.3,.1,.5,.4,.3,0,.8,0],'Arcade':[.3,.8,0,0,0,.5,.3,.6,0,0,.6]};
@@ -86,7 +94,7 @@ let mine={},current='';
 try{mine=JSON.parse(localStorage.getItem('psycheLooks'))||{}}catch(e){}
 const store=()=>{try{localStorage.setItem('psycheLooks',JSON.stringify(mine));return true}catch(e){return false}};
 function use(name,a){
-  P.forEach(([k],i)=>{val[k]=a[i]??0;$(k).value=val[k]});
+  P.forEach(([k],i)=>{val[k]=a[i]??P[i][2];if(k==='sat'&&a.length<15)val[k]=.5+val[k]/2;$(k).value=val[k]});
   current=name;$('drop').hidden=!Object.hasOwn(mine,name);
 }
 function list(){
@@ -104,34 +112,46 @@ $('keep').onclick=()=>{
 $('drop').onclick=()=>{delete mine[current];store();list();$('drop').hidden=true;msg('Look deleted.')};
 list();
 
+val.cx=val.cy=.5;
+$('reset').onclick=()=>{
+  for(const [k] of P){val[k]=['sat','bri','con','gam','spd'].includes(k)?.5:k==='amt'?1:0;$(k).value=val[k]}
+  val.cx=val.cy=.5;current='';$('drop').hidden=true;
+};
+const center=e=>{
+  if(busy||!c.hasPointerCapture(e.pointerId))return;
+  const r=c.getBoundingClientRect(),clamp=x=>Math.min(1,Math.max(0,x));
+  val.cx=clamp((e.clientX-r.left)/r.width);val.cy=1-clamp((e.clientY-r.top)/r.height);
+};
+c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);center(e)};
+c.onpointermove=center;
 const gl=c.getContext('webgl');
 let draw=()=>{},fit=()=>{},media=v,timer;
 if(!gl) msg('This browser can’t run the effects (WebGL is unavailable).');
 else{
   const vs='attribute vec2 p;varying vec2 u;void main(){u=p*.5+.5;gl_Position=vec4(p,0,1);}';
-  const fx=`precision mediump float;varying vec2 u;uniform sampler2D vid,prev;uniform float t,asp,phase,sat,kal,twirl,rip,neon,trail,split,melt,zoom,pix,L;
-  float F(float w){return L>0.?max(1.,floor(w*L/6.2832+.5))*6.2832/L:w;}
+  const fx=`precision mediump float;varying vec2 u;uniform sampler2D vid,prev;uniform float t,asp,phase,sat,kal,twirl,rip,neon,trail,split,melt,zoom,pix,L,mt,m,shift,cx,cy;
+  float F(float w){return w<=0.?0.:L>0.?max(1.,floor(w*L/6.2832+.5))*6.2832/L:w;}
   vec3 S(vec2 q){return texture2D(vid,1.-abs(mod(q,2.)-1.)).rgb;}
   void main(){
-    vec2 p=(u-.5)*vec2(asp,1.);float r=length(p),a=atan(p.y,p.x);
-    a+=twirl*4.*sin(t*F(.8))*max(0.,.7-r);
+    vec2 ctr=vec2(cx,cy),p=(u-ctr)*vec2(asp,1.);float r=length(p),a=atan(p.y,p.x);
+    a+=twirl*4.*sin(mt*F(.8*m)+1.5708)*max(0.,.7-r);
     if(kal>.05){float s=6.2832/floor(2.+kal*10.);a=abs(mod(a+t*(L>0.?max(1.,floor(.15*L/s+.5))*s/L:.15),s)-s*.5);}
-    r+=rip*.04*sin(r*30.-t*F(4.));
-    vec2 q=vec2(cos(a),sin(a))*r/vec2(asp,1.)+.5;
-    q+=melt*.06*vec2(sin(q.y*14.+t*F(1.7)),cos(q.x*11.+t*F(1.3)));
+    r+=rip*.04*sin(r*30.-mt*F(4.*m));
+    vec2 q=vec2(cos(a),sin(a))*r/vec2(asp,1.)+ctr;
+    q+=melt*.06*vec2(sin(q.y*14.+mt*F(1.7*m)),cos(q.x*11.+mt*F(1.3*m)));
     if(pix>.01){vec2 g=vec2(asp,1.)*mix(220.,24.,pix);q=(floor(q*g)+.5)/g;}
     vec2 off=split*.025*vec2(cos(t*F(1.)),sin(t*F(1.)));
     vec3 col=S(q);
     col.r=S(q+off).r;col.b=S(q-off).b;
     float e=length(col-S(q+vec2(.004,0.)))+length(col-S(q+vec2(0.,.004)));
     col+=neon*e*3.*(.5+.5*cos(t*F(2.)+vec3(0.,2.1,4.2)+r*8.));
-    col=mix(vec3(dot(col,vec3(.3,.59,.11))),col,1.+sat*2.);
-    float h=phase;vec3 k=vec3(.57735);
+    col=mix(vec3(dot(col,vec3(.3,.59,.11))),col,sat<.5?sat*2.:1.+(sat-.5)*4.);
+    float h=phase+shift*6.2832;vec3 k=vec3(.57735);
     col=col*cos(h)+cross(k,col)*sin(h)+k*dot(k,col)*(1.-cos(h));
-    vec3 old=texture2D(prev,(u-.5)*(.985-zoom*.08)+.5).rgb;
+    vec3 old=texture2D(prev,(u-ctr)*(.985-zoom*.08)+ctr).rgb;
     gl_FragColor=vec4(max(clamp(col,0.,1.),old*max(trail,zoom*.9)*.96-.004),1.);
   }`;
-  const copy='precision mediump float;varying vec2 u;uniform sampler2D vid;void main(){gl_FragColor=texture2D(vid,u);}';
+  const copy='precision mediump float;varying vec2 u;uniform sampler2D vid,orig;uniform float bri,con,gam,amt;void main(){vec3 k=pow(max(mix(texture2D(orig,u).rgb,texture2D(vid,u).rgb,amt),0.),vec3(pow(2.,(.5-gam)*3.)));gl_FragColor=vec4((k-.5)*con*2.+.5+(bri-.5),1.);}';
   const prog=f=>{const p=gl.createProgram();for(const [type,src] of [[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,f]]){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);gl.attachShader(p,s)}gl.bindAttribLocation(p,0,'p');gl.linkProgram(p);return p};
   const A=prog(fx), B=prog(copy);
   gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
@@ -142,9 +162,9 @@ else{
   const size=()=>{buf=[0,1].map(()=>{const t=tex();gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,c.width,c.height,0,gl.RGBA,gl.UNSIGNED_BYTE,null);const f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);return{t,f}})};
   fit=(w,h)=>{const s=Math.min(1,960/Math.max(w,h));c.width=Math.max(2,Math.round(w*s/2)*2);c.height=Math.max(2,Math.round(h*s/2)*2);size()};
   v.onloadedmetadata=()=>fit(v.videoWidth,v.videoHeight);
-  let phase=0,last=0;
+  let phase=0,last=0,mt=0;
   draw=(ms,lp)=>{
-    if(!lp){phase=(phase+Math.min(ms-last,100)/1000*val.hue*3)%(2*Math.PI);last=ms;}
+    if(!lp){mt+=Math.max(0,Math.min(ms-last,100))/1000*val.spd*2;if(!val.hue)phase=0;phase=(phase+Math.min(ms-last,100)/1000*val.hue*3)%(2*Math.PI);last=ms;}
     if(!buf.length||(media===v&&v.readyState<2))return;
     gl.viewport(0,0,c.width,c.height);
     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,src);
@@ -153,10 +173,10 @@ else{
     gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,buf[1-n].t);
     gl.useProgram(A);const U=k=>gl.getUniformLocation(A,k);
     gl.uniform1i(U('prev'),1);gl.uniform1f(U('t'),ms/1000);gl.uniform1f(U('asp'),c.width/c.height);
-    gl.uniform1f(U('phase'),lp?lp.phase:phase);gl.uniform1f(U('L'),lp?lp.L:0);
+    gl.uniform1f(U('phase'),lp?lp.phase:phase);gl.uniform1f(U('L'),lp?lp.L:0);gl.uniform1f(U('mt'),lp?ms/1000:mt);gl.uniform1f(U('m'),lp?val.spd*2:1);
     for(const k in val)gl.uniform1f(U(k),val[k]);
     gl.bindFramebuffer(gl.FRAMEBUFFER,buf[n].f);gl.drawArrays(gl.TRIANGLES,0,3);
-    gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.useProgram(B);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.useProgram(B);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,src);gl.uniform1i(gl.getUniformLocation(B,'orig'),1);for(const k of ['bri','con','gam','amt'])gl.uniform1f(gl.getUniformLocation(B,k),val[k]);
     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,buf[n].t);gl.drawArrays(gl.TRIANGLES,0,3);
     n=1-n;
   };
@@ -221,7 +241,7 @@ function showLive(){
   r.hidden=$('live').hidden=true;c.hidden=false;if(media===v)v.play().catch(()=>{});
 }
 $('live').onclick=showLive;
-for(const id of ['sliders','presets','rand','file','loop','pong','xfade','mute','dur','play','snap','rec'])
+for(const id of ['sliders','presets','rand','reset','file','loop','pong','xfade','mute','dur','play','snap','rec'])
   $(id).addEventListener(['sliders','file','loop','pong','xfade','mute','dur'].includes(id)?'input':'click',showLive,true);
 async function render(){
   const photo=media!==v,still=media,pong=!photo&&$('pong').checked,xf=!photo&&$('xfade').checked;
