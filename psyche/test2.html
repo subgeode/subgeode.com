@@ -33,6 +33,8 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 button,.pick{font:inherit;padding:10px 14px;border:2px solid var(--acc);border-radius:8px;background:none;color:var(--ink);cursor:pointer}
 .pick{background:var(--acc);color:var(--on)}
 button:disabled{opacity:.4}
+#result{position:static;display:block;width:auto;height:auto;max-width:100%;max-height:42vh;margin:auto;opacity:1;pointer-events:auto}
+#result[hidden],canvas[hidden]{display:none}
 #file{position:absolute;opacity:0;width:1px}
 .pick:focus-within{outline:3px solid var(--ink)}
 </style>
@@ -40,7 +42,7 @@ button:disabled{opacity:.4}
 <body>
 <main>
 <h1>Psyche</h1>
-<div id="stage"><canvas id="c" width="640" height="360"></canvas></div>
+<div id="stage"><canvas id="c" width="640" height="360"></canvas><video id="result" controls loop playsinline hidden></video><button id="live" hidden>Back to live preview</button></div>
 <video id="v" playsinline muted loop></video>
 <div class="row">
 <label class="pick" style="display:block;min-height:0">Choose video or photo<input id="file" type="file" accept="video/*,image/*"></label>
@@ -160,7 +162,13 @@ else{
   };
 }
 let busy=false;
-(function loop(ms){if(!busy)draw(ms||0);requestAnimationFrame(loop)})();
+(function loop(ms){if(!busy){
+    if(media!==v&&$('loop').checked){
+      const L=+$('dur').value,t=((ms||0)/1000)%L;
+      const turns=val.hue>0?Math.max(1,Math.round(val.hue*3*L/(2*Math.PI))):0;
+      draw(t*1000,{L,phase:t/L*turns*2*Math.PI});
+    }else draw(ms||0);
+  }requestAnimationFrame(loop)})();
 
 let url,ac,out,rec,blob;
 function sound(){
@@ -202,6 +210,19 @@ async function soundtrack(M,order,fade,count){
   }
   return out;
 }
+let resultUrl;
+function showResult(){
+  resultUrl=URL.createObjectURL(blob);const r=$('result');r.src=resultUrl;
+  c.hidden=true;r.hidden=$('live').hidden=false;r.play().catch(()=>{});
+}
+function showLive(){
+  const r=$('result');if(r.hidden)return;
+  r.pause();r.removeAttribute('src');r.load();URL.revokeObjectURL(resultUrl);
+  r.hidden=$('live').hidden=true;c.hidden=false;if(media===v)v.play().catch(()=>{});
+}
+$('live').onclick=showLive;
+for(const id of ['sliders','presets','rand','file','loop','pong','xfade','mute','dur','play','snap','rec'])
+  $(id).addEventListener(['sliders','file','loop','pong','xfade','mute','dur'].includes(id)?'input':'click',showLive,true);
 async function render(){
   const photo=media!==v,still=media,pong=!photo&&$('pong').checked,xf=!photo&&$('xfade').checked;
   const off=[...document.querySelectorAll('button,input')].filter(e=>!e.disabled&&e.id!=='rec');
@@ -233,10 +254,10 @@ async function render(){
     let as,audio;
     if(hasSound){
       try{
-        if(!await M.canEncodeAudio('aac'))throw 0;
+        if(!await M.canEncodeAudio('aac'))throw new Error('it can’t encode AAC audio');
         audio=await soundtrack(M,order,fade,count);
         as=new M.AudioBufferSource({codec:'aac',bitrate:192e3});output.addAudioTrack(as);
-      }catch(e){note=' This browser couldn’t process the sound, so the video is silent.';as=null}
+      }catch(e){note=' The video is silent because this browser couldn’t process the sound: '+e.message;as=null}
     }
     await output.start();
     const sounded=as?as.add(audio):null;
@@ -259,10 +280,10 @@ async function render(){
     }
     await sounded;await output.finalize();
     blob=new Blob([output.target.buffer],{type:'video/mp4'});
-    $('save').textContent='Save video';$('save').hidden=false;msg('Ready. Tap Save video.'+note);
+    $('save').textContent='Save video';$('save').hidden=false;showResult();msg('This is the finished video. Tap Save video to keep it.'+note);
   }catch(e){msg(cancel?'Render cancelled.':'Couldn’t render: '+e.message)}
   media=still;busy=false;$('rec').textContent='Render video';off.forEach(e=>e.disabled=false);
-  if(!photo)v.play().catch(()=>{});
+  if(!photo){if($('result').hidden)v.play().catch(()=>{});else v.pause()}
 }
 const mp4=M=>new M.Output({format:new M.Mp4OutputFormat({fastStart:'in-memory'}),target:new M.BufferTarget()});
 $('file').onchange=e=>{
