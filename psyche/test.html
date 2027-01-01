@@ -25,13 +25,18 @@ canvas{display:block;max-width:100%;max-height:42vh;margin:0 auto;background:#00
 #stage{position:sticky;top:env(safe-area-inset-top,0px);z-index:1;background:var(--bg);padding:4px 0 8px}
 @media(orientation:landscape){canvas{max-height:60vh}}
 video{position:fixed;width:1px;height:1px;opacity:0;pointer-events:none}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc)}
 label{display:grid;grid-template-columns:8rem 1fr;align-items:center;min-height:40px}
 input[type=range]{width:100%;accent-color:var(--acc)}
 #pname{font:inherit;min-width:0;flex:1;padding:10px;border:2px solid var(--acc);border-radius:8px;background:var(--bg);color:var(--ink)}
+details{border-bottom:1px solid var(--acc)}
+summary{padding:12px 0;font-weight:700;cursor:pointer}
 .row{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
 button,.pick{font:inherit;padding:10px 14px;border:2px solid var(--acc);border-radius:8px;background:none;color:var(--ink);cursor:pointer}
 .pick{background:var(--acc);color:var(--on)}
 button:disabled{opacity:.4}
+#result{position:static;display:block;width:auto;height:auto;max-width:100%;max-height:42vh;margin:auto;opacity:1;pointer-events:auto}
+#result[hidden],canvas[hidden]{display:none}
 #file{position:absolute;opacity:0;width:1px}
 .pick:focus-within{outline:3px solid var(--ink)}
 </style>
@@ -39,7 +44,7 @@ button:disabled{opacity:.4}
 <body>
 <main>
 <h1>Psyche</h1>
-<div id="stage"><canvas id="c" width="640" height="360"></canvas></div>
+<div id="stage"><canvas id="c" width="640" height="360"></canvas><video id="result" controls loop playsinline hidden></video><button id="live" hidden>Back to live preview</button></div>
 <video id="v" playsinline muted loop></video>
 <div class="row">
 <label class="pick" style="display:block;min-height:0">Choose video or photo<input id="file" type="file" accept="video/*,image/*"></label>
@@ -54,8 +59,12 @@ button:disabled{opacity:.4}
 <button id="drop" hidden>Delete look</button>
 </div>
 <label>Photo video: <span id="durv">10 s</span><input id="dur" type="range" min="3" max="60" step="1" value="10"></label>
+<label><span>Perfect loop (photos)</span><input id="loop" type="checkbox"></label>
+<label><span>Ping pong (videos)</span><input id="pong" type="checkbox"></label>
+<label><span>Crossfade loop (videos)</span><input id="xfade" type="checkbox"></label>
+<label><span>Remove sound (videos)</span><input id="mute" type="checkbox"></label>
 <div class="row">
-<button id="rec" disabled>Record</button>
+<button id="rec" disabled>Render video</button>
 <button id="snap" disabled>Snapshot</button>
 <button id="save" hidden>Save video</button>
 </div>
@@ -63,7 +72,7 @@ button:disabled{opacity:.4}
 </main>
 <script>
 const $=id=>document.getElementById(id), c=$('c'), v=$('v'), msg=t=>$('msg').textContent=t;
-const P=[['hue','Hue speed',.3],['sat','Saturation',.5],['kal','Kaleidoscope',0],['twirl','Twirl',.25],['rip','Ripple',.2],['neon','Neon edges',.35],['trail','Motion trails',.5],['split','RGB split',0],['melt','Liquid melt',0],['zoom','Zoom tunnel',0],['pix','Pixelate',0]];
+const P=[['hue','Hue speed',.3],['sat','Saturation',.5],['kal','Kaleidoscope',0],['twirl','Twirl',.25],['rip','Ripple',.2],['neon','Neon edges',.35],['trail','Motion trails',.5],['split','RGB split',0],['melt','Liquid melt',0],['zoom','Zoom tunnel',0],['pix','Pixelate',0],['bri','Brightness',.5],['con','Contrast',.5],['gam','Gamma',.5]];
 const val={};
 for(const [k,n,d] of P){
   val[k]=d;
@@ -71,7 +80,11 @@ for(const [k,n,d] of P){
   const i=document.createElement('input'); Object.assign(i,{type:'range',min:0,max:k==='hue'?2:1,step:.01,value:d,id:k});
   i.oninput=()=>val[k]=+i.value; l.append(i); $('sliders').append(l);
 }
-$('rand').onclick=()=>{for(const [k] of P){val[k]=Math.random()*(k==='trail'?.9:1);$(k).value=val[k]}};
+for(const [name,keys] of [['Color',['hue','sat','bri','con','gam','neon','split']],['Shape',['kal','twirl','pix']],['Motion',['rip','melt','zoom','trail']]]){
+  const d=document.createElement('details'),h=document.createElement('summary');
+  h.textContent=name;d.open=name==='Color';d.append(h,...keys.map(k=>$(k).parentNode));$('sliders').append(d);
+}
+$('rand').onclick=()=>{for(const [k] of P){if(['bri','con','gam'].includes(k))continue;val[k]=Math.random()*(k==='trail'?.9:1);$(k).value=val[k]}};
 
 // values follow the order of P
 const built={'Liquid':[.15,.5,0,.45,.8,.1,.7],'Neon Dream':[.35,.8,0,.15,.15,.9,.6],'Mirror Temple':[.2,.6,.6,.2,.1,.4,.35],'Acid Trip':[.9,1,.35,.7,.5,.6,.8],'Ghost':[.05,.15,0,.1,.25,.2,.97],'Meltdown':[.3,.6,0,.2,.2,.3,.6,.5,.9,0,0],'Wormhole':[.4,.7,.4,.3,.1,.5,.4,.3,0,.8,0],'Arcade':[.3,.8,0,0,0,.5,.3,.6,0,0,.6]};
@@ -79,7 +92,7 @@ let mine={},current='';
 try{mine=JSON.parse(localStorage.getItem('psycheLooks'))||{}}catch(e){}
 const store=()=>{try{localStorage.setItem('psycheLooks',JSON.stringify(mine));return true}catch(e){return false}};
 function use(name,a){
-  P.forEach(([k],i)=>{val[k]=a[i]??0;$(k).value=val[k]});
+  P.forEach(([k],i)=>{val[k]=a[i]??P[i][2];$(k).value=val[k]});
   current=name;$('drop').hidden=!Object.hasOwn(mine,name);
 }
 function list(){
@@ -102,28 +115,29 @@ let draw=()=>{},fit=()=>{},media=v,timer;
 if(!gl) msg('This browser can’t run the effects (WebGL is unavailable).');
 else{
   const vs='attribute vec2 p;varying vec2 u;void main(){u=p*.5+.5;gl_Position=vec4(p,0,1);}';
-  const fx=`precision mediump float;varying vec2 u;uniform sampler2D vid,prev;uniform float t,asp,phase,sat,kal,twirl,rip,neon,trail,split,melt,zoom,pix;
+  const fx=`precision mediump float;varying vec2 u;uniform sampler2D vid,prev;uniform float t,asp,phase,sat,kal,twirl,rip,neon,trail,split,melt,zoom,pix,L;
+  float F(float w){return L>0.?max(1.,floor(w*L/6.2832+.5))*6.2832/L:w;}
   vec3 S(vec2 q){return texture2D(vid,1.-abs(mod(q,2.)-1.)).rgb;}
   void main(){
     vec2 p=(u-.5)*vec2(asp,1.);float r=length(p),a=atan(p.y,p.x);
-    a+=twirl*4.*sin(t*.8)*max(0.,.7-r);
-    if(kal>.05){float s=6.2832/floor(2.+kal*10.);a=abs(mod(a+t*.15,s)-s*.5);}
-    r+=rip*.04*sin(r*30.-t*4.);
+    a+=twirl*4.*sin(t*F(.8))*max(0.,.7-r);
+    if(kal>.05){float s=6.2832/floor(2.+kal*10.);a=abs(mod(a+t*(L>0.?max(1.,floor(.15*L/s+.5))*s/L:.15),s)-s*.5);}
+    r+=rip*.04*sin(r*30.-t*F(4.));
     vec2 q=vec2(cos(a),sin(a))*r/vec2(asp,1.)+.5;
-    q+=melt*.06*vec2(sin(q.y*14.+t*1.7),cos(q.x*11.+t*1.3));
+    q+=melt*.06*vec2(sin(q.y*14.+t*F(1.7)),cos(q.x*11.+t*F(1.3)));
     if(pix>.01){vec2 g=vec2(asp,1.)*mix(220.,24.,pix);q=(floor(q*g)+.5)/g;}
-    vec2 off=split*.025*vec2(cos(t),sin(t));
+    vec2 off=split*.025*vec2(cos(t*F(1.)),sin(t*F(1.)));
     vec3 col=S(q);
     col.r=S(q+off).r;col.b=S(q-off).b;
     float e=length(col-S(q+vec2(.004,0.)))+length(col-S(q+vec2(0.,.004)));
-    col+=neon*e*3.*(.5+.5*cos(t*2.+vec3(0.,2.1,4.2)+r*8.));
+    col+=neon*e*3.*(.5+.5*cos(t*F(2.)+vec3(0.,2.1,4.2)+r*8.));
     col=mix(vec3(dot(col,vec3(.3,.59,.11))),col,1.+sat*2.);
     float h=phase;vec3 k=vec3(.57735);
     col=col*cos(h)+cross(k,col)*sin(h)+k*dot(k,col)*(1.-cos(h));
     vec3 old=texture2D(prev,(u-.5)*(.985-zoom*.08)+.5).rgb;
     gl_FragColor=vec4(max(clamp(col,0.,1.),old*max(trail,zoom*.9)*.96-.004),1.);
   }`;
-  const copy='precision mediump float;varying vec2 u;uniform sampler2D vid;void main(){gl_FragColor=texture2D(vid,u);}';
+  const copy='precision mediump float;varying vec2 u;uniform sampler2D vid;uniform float bri,con,gam;void main(){vec3 k=pow(max(texture2D(vid,u).rgb,0.),vec3(pow(2.,(.5-gam)*3.)));gl_FragColor=vec4((k-.5)*con*2.+.5+(bri-.5),1.);}';
   const prog=f=>{const p=gl.createProgram();for(const [type,src] of [[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,f]]){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);gl.attachShader(p,s)}gl.bindAttribLocation(p,0,'p');gl.linkProgram(p);return p};
   const A=prog(fx), B=prog(copy);
   gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
@@ -135,8 +149,8 @@ else{
   fit=(w,h)=>{const s=Math.min(1,960/Math.max(w,h));c.width=Math.max(2,Math.round(w*s/2)*2);c.height=Math.max(2,Math.round(h*s/2)*2);size()};
   v.onloadedmetadata=()=>fit(v.videoWidth,v.videoHeight);
   let phase=0,last=0;
-  draw=ms=>{
-    phase=(phase+Math.min(ms-last,100)/1000*val.hue*3)%(2*Math.PI);last=ms;
+  draw=(ms,lp)=>{
+    if(!lp){phase=(phase+Math.min(ms-last,100)/1000*val.hue*3)%(2*Math.PI);last=ms;}
     if(!buf.length||(media===v&&v.readyState<2))return;
     gl.viewport(0,0,c.width,c.height);
     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,src);
@@ -145,15 +159,22 @@ else{
     gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,buf[1-n].t);
     gl.useProgram(A);const U=k=>gl.getUniformLocation(A,k);
     gl.uniform1i(U('prev'),1);gl.uniform1f(U('t'),ms/1000);gl.uniform1f(U('asp'),c.width/c.height);
-    gl.uniform1f(U('phase'),phase);
+    gl.uniform1f(U('phase'),lp?lp.phase:phase);gl.uniform1f(U('L'),lp?lp.L:0);
     for(const k in val)gl.uniform1f(U(k),val[k]);
     gl.bindFramebuffer(gl.FRAMEBUFFER,buf[n].f);gl.drawArrays(gl.TRIANGLES,0,3);
-    gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.useProgram(B);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.useProgram(B);for(const k of ['bri','con','gam'])gl.uniform1f(gl.getUniformLocation(B,k),val[k]);
     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,buf[n].t);gl.drawArrays(gl.TRIANGLES,0,3);
     n=1-n;
   };
 }
-(function loop(ms){draw(ms||0);requestAnimationFrame(loop)})();
+let busy=false;
+(function loop(ms){if(!busy){
+    if(media!==v&&$('loop').checked){
+      const L=+$('dur').value,t=((ms||0)/1000)%L;
+      const turns=val.hue>0?Math.max(1,Math.round(val.hue*3*L/(2*Math.PI))):0;
+      draw(t*1000,{L,phase:t/L*turns*2*Math.PI});
+    }else draw(ms||0);
+  }requestAnimationFrame(loop)})();
 
 let url,ac,out,rec,blob;
 function sound(){
@@ -163,22 +184,119 @@ function sound(){
   v.muted=false;
 }
 $('dur').oninput=e=>$('durv').textContent=e.target.value+' s';
-async function toMp4(raw){
-  const M=await import('https://cdn.jsdelivr.net/npm/mediabunny@1.66.5/dist/bundles/mediabunny.min.mjs');
-  const input=new M.Input({source:new M.BlobSource(raw),formats:M.ALL_FORMATS});
-  const output=new M.Output({format:new M.Mp4OutputFormat({fastStart:'in-memory'}),target:new M.BufferTarget()});
-  const job=await M.Conversion.init({input,output,
-    video:{codec:'avc',frameRate:30,bitrate:8e6,forceTranscode:true},
-    audio:{codec:'aac',bitrate:192e3}});
-  if(!job.isValid||job.discardedTracks.length)throw new Error('this browser can’t encode H.264 with AAC');
-  await job.execute();
-  return new Blob([output.target.buffer],{type:'video/mp4'});
+const lib=()=>import('https://cdn.jsdelivr.net/npm/mediabunny@1.66.5/dist/bundles/mediabunny.min.mjs');
+let file,cancel=false;
+$('pong').onchange=()=>{if($('pong').checked)$('xfade').checked=false};
+$('xfade').onchange=()=>{if($('xfade').checked)$('pong').checked=false};
+const copy=src=>{const k=document.createElement('canvas');k.width=c.width;k.height=c.height;k.getContext('2d').drawImage(src,0,0,k.width,k.height);return k};
+// source frames in any order; backward runs are decoded in small forward batches
+async function* frames(sink,order,start){
+  for(let i=0;i<order.length;){
+    let j=i+1;const dir=order[j]-order[i]===-1?-1:1;
+    while(j<order.length&&order[j]-order[j-1]===dir&&(dir===1||j-i<15))j++;
+    const run=order.slice(i,j),times=(dir===1?run:run.slice().reverse()).map(n=>start+n/30);
+    if(dir===1){for await(const f of sink.canvasesAtTimestamps(times))yield f&&f.canvas}
+    else{const got=[];for await(const f of sink.canvasesAtTimestamps(times))got.push(f&&f.canvas);while(got.length)yield got.pop()}
+    i=j;
+  }
 }
+async function soundtrack(M,order,fade,count){
+  const ctx=new OfflineAudioContext(2,1,48000),src=await ctx.decodeAudioData(await file.arrayBuffer());
+  const per=1600,out=new AudioBuffer({length:count*per,numberOfChannels:src.numberOfChannels,sampleRate:48000});
+  for(let k=0;k<src.numberOfChannels;k++){
+    const d=src.getChannelData(k),o=out.getChannelData(k);
+    for(let i=0;i<count;i++){
+      const n=order[i],back=i>0&&order[i-1]>n;
+      for(let q=0;q<per;q++){
+        let x=d[n*per+(back?per-1-q:q)]||0;
+        if(i<fade){const w=(i*per+q)/(fade*per);x=x*w+(d[order[count+i]*per+q]||0)*(1-w)}
+        o[i*per+q]=x;
+      }
+    }
+  }
+  return out;
+}
+let resultUrl;
+function showResult(){
+  resultUrl=URL.createObjectURL(blob);const r=$('result');r.src=resultUrl;
+  c.hidden=true;r.hidden=$('live').hidden=false;r.play().catch(()=>{});
+}
+function showLive(){
+  const r=$('result');if(r.hidden)return;
+  r.pause();r.removeAttribute('src');r.load();URL.revokeObjectURL(resultUrl);
+  r.hidden=$('live').hidden=true;c.hidden=false;if(media===v)v.play().catch(()=>{});
+}
+$('live').onclick=showLive;
+for(const id of ['sliders','presets','rand','file','loop','pong','xfade','mute','dur','play','snap','rec'])
+  $(id).addEventListener(['sliders','file','loop','pong','xfade','mute','dur'].includes(id)?'input':'click',showLive,true);
+async function render(){
+  const photo=media!==v,still=media,pong=!photo&&$('pong').checked,xf=!photo&&$('xfade').checked;
+  const off=[...document.querySelectorAll('button,input')].filter(e=>!e.disabled&&e.id!=='rec');
+  off.forEach(e=>e.disabled=true);busy=true;cancel=false;v.pause();$('save').hidden=true;$('rec').textContent='Cancel';
+  let note='';
+  try{
+    msg('Preparing…');
+    const M=await lib();
+    let N=+$('dur').value*30,sink,start=0,hasSound=false;
+    if(!photo){
+      const input=new M.Input({source:new M.BlobSource(file),formats:M.ALL_FORMATS});
+      const vt=await input.getPrimaryVideoTrack();
+      if(!vt||!await vt.canDecode())throw new Error('this browser can’t decode that video');
+      start=await vt.getFirstTimestamp();N=Math.max(2,Math.floor((await vt.computeDuration()-start)*30));
+      sink=new M.CanvasSink(vt,{width:c.width,height:c.height,fit:'fill'});
+      hasSound=!!await input.getPrimaryAudioTrack()&&!$('mute').checked;
+    }
+    let order=Array.from({length:N},(_,i)=>i);
+    if(pong)order=order.concat(order.slice(1,-1).reverse());
+    const fade=xf?Math.min(30,Math.floor(N/3)):0,count=order.length-fade,total=order.length;
+    const loop=pong||(photo&&$('loop').checked),L=loop?total/30:0;
+    const turns=val.hue>0?Math.max(1,Math.round(val.hue*3*total/30/(2*Math.PI))):0;
+    // warm-up frames fill the motion trails; for crossfade the last of them are the tail to blend
+    const warm=(loop||xf)?Math.min(total,90+fade):0;
+    const ids=[];for(let i=total-warm;i<total;i++)ids.push(i);for(let i=0;i<count;i++)ids.push(i);
+    const mix=document.createElement('canvas');mix.width=c.width;mix.height=c.height;const g=mix.getContext('2d');
+    const output=mp4(M),vs=new M.CanvasSource(mix,{codec:'avc',bitrate:8e6});
+    output.addVideoTrack(vs,{frameRate:30});
+    let as,audio;
+    if(hasSound){
+      try{
+        if(!await M.canEncodeAudio('aac'))throw new Error('it can’t encode AAC audio');
+        audio=await soundtrack(M,order,fade,count);
+        as=new M.AudioBufferSource({codec:'aac',bitrate:192e3});output.addAudioTrack(as);
+      }catch(e){note=' The video is silent because this browser couldn’t process the sound: '+e.message;as=null}
+    }
+    await output.start();
+    const sounded=as?as.add(audio):null;
+    const source=photo?null:frames(sink,ids.map(i=>order[i]),start),tail=[];
+    for(let s=0;s<ids.length;s++){
+      if(cancel)throw new Error('cancelled');
+      const i=ids[s];
+      if(source){const f=(await source.next()).value;media=f||media===v&&copy(v)||media}else media=still;
+      for(let j=0;j<2;j++){
+        const t=(i*2+j)/60;
+        draw(t*1000,{L,phase:loop?t/L*turns*2*Math.PI:t*val.hue*3});
+      }
+      if(s<warm){if(s>=warm-fade)tail.push(copy(c))}
+      else{
+        g.globalAlpha=1;g.drawImage(c,0,0);
+        if(i<fade){g.globalAlpha=1-i/fade;g.drawImage(tail[i],0,0)}
+        await vs.add(i/30,1/30);
+      }
+      if(s%15===0){msg('Rendering: '+Math.round(s/ids.length*100)+'%');await new Promise(r=>setTimeout(r))}
+    }
+    await sounded;await output.finalize();
+    blob=new Blob([output.target.buffer],{type:'video/mp4'});
+    $('save').textContent='Save video';$('save').hidden=false;showResult();msg('This is the finished video. Tap Save video to keep it.'+note);
+  }catch(e){msg(cancel?'Render cancelled.':'Couldn’t render: '+e.message)}
+  media=still;busy=false;$('rec').textContent='Render video';off.forEach(e=>e.disabled=false);
+  if(!photo){if($('result').hidden)v.play().catch(()=>{});else v.pause()}
+}
+const mp4=M=>new M.Output({format:new M.Mp4OutputFormat({fastStart:'in-memory'}),target:new M.BufferTarget()});
 $('file').onchange=e=>{
   const f=e.target.files[0];if(!f)return;
   if(rec&&rec.state==='recording')rec.stop();
   if(url)URL.revokeObjectURL(url);
-  url=URL.createObjectURL(f);$('save').hidden=true;
+  file=f;url=URL.createObjectURL(f);$('save').hidden=true;
   $('play').disabled=$('rec').disabled=$('snap').disabled=true;
   if(f.type.startsWith('image/')){
     v.pause();v.removeAttribute('src');v.load();
@@ -188,7 +306,7 @@ $('file').onchange=e=>{
       small.width=Math.round(img.width*s);small.height=Math.round(img.height*s);
       small.getContext('2d').drawImage(img,0,0,small.width,small.height);
       media=small;fit(small.width,small.height);
-      $('rec').disabled=$('snap').disabled=!gl;msg('Snapshot saves a still. Set the length below, then tap Record.');
+      $('rec').disabled=$('snap').disabled=!gl;msg('Snapshot saves a still. Set the length below, then tap Render video.');
     };
     img.onerror=()=>msg('That photo couldn’t be opened. Try another one.');
     img.src=url;
@@ -199,33 +317,7 @@ $('file').onchange=e=>{
 };
 v.onerror=()=>msg('That video couldn’t be opened. Try another clip.');
 $('play').onclick=()=>{sound();v.play()};
-$('rec').onclick=()=>{
-  if(rec&&rec.state==='recording'){rec.stop();return}
-  if(!window.MediaRecorder||!c.captureStream){msg('This browser can’t record. Try iPhone screen recording instead.');return}
-  try{
-    const video=media===v;
-    if(video)sound();
-    const stream=c.captureStream(30);
-    if(video&&out)out.stream.getAudioTracks().forEach(t=>stream.addTrack(t));
-    const type=['video/mp4;codecs=avc1.42E01F,mp4a.40.2','video/mp4','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
-    rec=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:8e6});
-    const parts=[];
-    rec.ondataavailable=e=>parts.push(e.data);
-    rec.onstop=async()=>{
-      clearTimeout(timer);const raw=new Blob(parts,{type});
-      if(media===v){v.loop=true;v.play()}
-      $('rec').textContent='Record';$('rec').disabled=true;msg('Converting to a standard MP4. Keep this page open.');
-      let note='';
-      try{blob=await toMp4(raw)}
-      catch(e){blob=raw;note=' Conversion failed, so this is the unconverted recording ('+e.message+').'}
-      $('rec').disabled=false;$('save').textContent='Save video';$('save').hidden=false;msg('Recording ready. Tap Save video.'+note);
-    };
-    if(video){v.loop=false;v.currentTime=0;v.play()}rec.start(1000);
-    if(!video){const r=rec;timer=setTimeout(()=>{if(r.state==='recording')r.stop()},$('dur').value*1000)}
-    $('save').hidden=true;$('rec').textContent='Stop';msg('Recording. Keep this page open until it finishes.');
-  }catch(e){msg('Recording failed: '+e.message)}
-};
-v.onended=()=>{if(rec&&rec.state==='recording')rec.stop()};
+$('rec').onclick=()=>{if(busy)cancel=true;else render()};
 $('snap').onclick=()=>{
   draw(performance.now());
   c.toBlob(b=>{blob=b;$('save').textContent='Save photo';$('save').hidden=false;msg('Snapshot ready. Tap Save photo.')},'image/jpeg',.92);
