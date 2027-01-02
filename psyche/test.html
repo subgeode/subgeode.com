@@ -75,8 +75,9 @@ button:disabled{opacity:.4}
 <label><span>Sound quality</span><select id="arate"><option value="128">128 kbps</option><option value="192" selected>192 kbps</option><option value="320">320 kbps</option></select></label>
 </div>
 <div id="gifopts" hidden>
+<label><span>Use the same palette for all frames (less flicker)</span><input id="gshare" type="checkbox" checked></label>
 <label><span>Longest side</span><select id="gside"><option value="240">240 px</option><option value="320">320 px</option><option value="480" selected>480 px</option><option value="640">640 px</option><option value="800">800 px</option><option value="960">960 px</option></select></label>
-<label><span>Frame rate</span><select id="gfps"><option value="5">5 fps</option><option value="6">6 fps</option><option value="10" selected>10 fps</option><option value="15">15 fps</option></select></label>
+<label><span>Frame rate</span><select id="gfps"><option value="5">5 fps</option><option value="6">6 fps</option><option value="10" selected>10 fps</option><option value="15">15 fps</option><option value="24">24 fps</option></select></label>
 <label><span>Colors</span><select id="gcol"><option value="8">8</option><option value="16">16</option><option value="32">32</option><option value="64">64</option><option value="128">128</option><option value="256" selected>256</option></select></label>
 <label><span>Dithering</span><select id="gdith"><option value="none" selected>Off</option><option value="ordered">Ordered (patterned)</option><option value="fs">Floyd–Steinberg (grainy)</option></select></label>
 </div>
@@ -97,21 +98,22 @@ button:disabled{opacity:.4}
 </main>
 <script>
 const $=id=>document.getElementById(id), c=$('c'), v=$('v'), msg=t=>$('msg').textContent=t;
-const P=[['hue','Hue speed',.3],['sat','Saturation',.75],['kal','Kaleidoscope',0],['twirl','Twirl',.25],['rip','Ripple',.2],['neon','Neon edges',.35],['trail','Motion trails',.5],['split','RGB split',0],['melt','Liquid melt',0],['zoom','Zoom tunnel',0],['pix','Pixelate',0],['bri','Brightness',.5],['con','Contrast',.5],['gam','Gamma',.5],['spd','Motion speed',.5],['shift','Color shift',0],['amt','Effect mix',1],['nspd','Neon color speed',1]];
+const P=[['hue','Hue speed',.3],['sat','Saturation',.75],['kal','Kaleidoscope',0],['twirl','Twirl',.25],['rip','Ripple',.2],['neon','Neon edges',.35],['trail','Motion trails',.5],['split','RGB split',0],['melt','Liquid melt',0],['zoom','Zoom tunnel',0],['pix','Pixelate',0],['bri','Brightness',.5],['con','Contrast',.5],['gam','Gamma',.5],['spd','Motion speed',.5],['shift','Color shift',0],['amt','Effect mix',1],['nspd','Neon color speed',1],['kspd','Kaleidoscope spin',1],['kang','Kaleidoscope angle',0],['rspd','RGB split rotation speed',1],['rang','RGB split angle',0]];
 const val={};
+const SIGNED={hue:2,nspd:2,kspd:6,rspd:4}; // sliders that run in both directions
 let dirty=false;
 const turns=(w,L)=>w?Math.sign(w)*Math.max(1,Math.round(Math.abs(w)*L/(2*Math.PI))):0;
 for(const [k,n,d] of P){
   val[k]=d;
   const l=document.createElement('label'); l.textContent=n;
-  const i=document.createElement('input'); Object.assign(i,{type:'range',min:['hue','nspd'].includes(k)?-2:0,max:['hue','nspd'].includes(k)?2:1,step:.01,value:d,id:k});
-  i.oninput=()=>{if(['hue','nspd'].includes(k)&&Math.abs(i.value)<.06)i.value=0;val[k]=+i.value;dirty=true}; l.append(i); $('sliders').append(l);
+  const i=document.createElement('input'); Object.assign(i,{type:'range',min:-(SIGNED[k]||0),max:SIGNED[k]||1,step:.01,value:d,id:k});
+  i.oninput=()=>{if(SIGNED[k]&&Math.abs(i.value)<.06)i.value=0;val[k]=+i.value;dirty=true}; l.append(i); $('sliders').append(l);
 }
-for(const [name,keys] of [['Color',['hue','shift','sat','bri','con','gam','neon','nspd','split']],['Shape',['kal','twirl','pix']],['Motion',['spd','rip','melt','zoom','trail']]]){
+for(const [name,keys] of [['Color',['hue','shift','sat','bri','con','gam','neon','nspd','split','rspd','rang']],['Shape',['kal','kspd','kang','twirl','pix']],['Motion',['spd','rip','melt','zoom','trail']]]){
   const d=document.createElement('details'),h=document.createElement('summary');
   h.textContent=name;d.open=name==='Color';d.append(h,...keys.map(k=>$(k).parentNode));$('sliders').append(d);
 }
-$('rand').onclick=()=>{dirty=true;for(const [k] of P){if(['bri','con','gam','amt'].includes(k))continue;val[k]=k==='hue'||k==='nspd'?Math.random()*2-1:Math.random()*(k==='trail'?.9:1);$(k).value=val[k]}};
+$('rand').onclick=()=>{dirty=true;for(const [k] of P){if(['kal','kspd','kang'].includes(k))continue;if(['bri','con','gam','amt'].includes(k))continue;val[k]=k==='hue'||k==='nspd'?Math.random()*2-1:Math.random()*(k==='trail'?.9:1);$(k).value=val[k]}};
 
 // values follow the order of P
 const built={'Liquid':[.15,.5,0,.45,.8,.1,.7],'Neon Dream':[.35,.8,0,.15,.15,.9,.6],'Mirror Temple':[.2,.6,.6,.2,.1,.4,.35],'Acid Trip':[.9,1,.35,.7,.5,.6,.8],'Ghost':[.05,.15,0,.1,.25,.2,.97],'Meltdown':[.3,.6,0,.2,.2,.3,.6,.5,.9,0,0],'Wormhole':[.4,.7,.4,.3,.1,.5,.4,.3,0,.8,0],'Arcade':[.3,.8,0,0,0,.5,.3,.6,0,0,.6]};
@@ -139,7 +141,7 @@ list();
 
 val.cx=val.cy=.5;
 $('reset').onclick=()=>{dirty=false;
-  for(const [k] of P){val[k]=['sat','bri','con','gam','spd'].includes(k)?.5:k==='amt'||k==='nspd'?1:0;$(k).value=val[k]}
+  for(const [k] of P){val[k]=['sat','bri','con','gam','spd'].includes(k)?.5:['amt','nspd','kspd','rspd'].includes(k)?1:0;$(k).value=val[k]}
   val.cx=val.cy=.5;current='';$('drop').hidden=true;
 };
 const center=e=>{
@@ -154,18 +156,18 @@ let draw=()=>{},fit=()=>{},media=v,timer;
 if(!gl) msg('This browser can’t run the effects (WebGL is unavailable).');
 else{
   const vs='attribute vec2 p;varying vec2 u;void main(){u=p*.5+.5;gl_Position=vec4(p,0,1);}';
-  const fx=`precision mediump float;varying vec2 u;uniform sampler2D vid,prev;uniform float t,asp,phase,sat,kal,twirl,rip,neon,trail,split,melt,zoom,pix,L,mt,m,nph,shift,cx,cy;
+  const fx=`precision mediump float;varying vec2 u;uniform sampler2D vid,prev;uniform float t,asp,phase,sat,kal,twirl,rip,neon,trail,split,melt,zoom,pix,L,mt,m,nph,kph,rph,kang,rang,shift,cx,cy;
   float F(float w){return w<=0.?0.:L>0.?max(1.,floor(w*L/6.2832+.5))*6.2832/L:w;}
   vec3 S(vec2 q){return texture2D(vid,1.-abs(mod(q,2.)-1.)).rgb;}
   void main(){
     vec2 ctr=vec2(cx,cy),p=(u-ctr)*vec2(asp,1.);float r=length(p),a=atan(p.y,p.x);
     a+=twirl*4.*sin(mt*F(.8*m)+1.5708)*max(0.,.7-r);
-    if(kal>.05){float s=6.2832/floor(2.+kal*10.);a=abs(mod(a+t*(L>0.?max(1.,floor(.15*L/s+.5))*s/L:.15),s)-s*.5);}
+    if(kal>.05){float s=6.2832/floor(2.+kal*10.);a=abs(mod(a+kph+kang*s,s)-s*.5);}
     r+=rip*.04*sin(r*30.-mt*F(4.*m));
     vec2 q=vec2(cos(a),sin(a))*r/vec2(asp,1.)+ctr;
     q+=melt*.06*vec2(sin(q.y*14.+mt*F(1.7*m)),cos(q.x*11.+mt*F(1.3*m)));
     if(pix>.01){vec2 g=vec2(asp,1.)*mix(220.,24.,pix);q=(floor(q*g)+.5)/g;}
-    vec2 off=split*.025*vec2(cos(t*F(1.)),sin(t*F(1.)));
+    vec2 off=split*.025*vec2(cos(rph+rang*6.2832),sin(rph+rang*6.2832));
     vec3 col=S(q);
     col.r=S(q+off).r;col.b=S(q-off).b;
     float e=length(col-S(q+vec2(.004,0.)))+length(col-S(q+vec2(0.,.004)));
@@ -187,9 +189,11 @@ else{
   const size=()=>{for(const b of buf){gl.deleteTexture(b.t);gl.deleteFramebuffer(b.f)}buf=[0,1].map(()=>{const t=tex();gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,c.width,c.height,0,gl.RGBA,gl.UNSIGNED_BYTE,null);const f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);return{t,f}})};
   fit=(w,h,max=960)=>{const s=Math.min(1,max/Math.max(w,h));c.width=Math.max(2,Math.round(w*s/2)*2);c.height=Math.max(2,Math.round(h*s/2)*2);size()};
   v.onloadedmetadata=()=>fit(v.videoWidth,v.videoHeight);
-  let phase=0,last=0,mt=0,nph=0;
+  let phase=0,last=0,mt=0,nph=0,kph=0,rph=0;
   draw=(ms,lp)=>{
-    if(!lp){mt+=Math.max(0,Math.min(ms-last,100))/1000*val.spd*2;if(!val.hue)phase=0;nph=val.nspd?(nph+Math.max(0,Math.min(ms-last,100))/1000*2*val.nspd)%(2*Math.PI):0;phase=(phase+Math.min(ms-last,100)/1000*val.hue*3)%(2*Math.PI);last=ms;}
+    if(!lp){mt+=Math.max(0,Math.min(ms-last,100))/1000*val.spd*2;if(!val.hue)phase=0;
+      const dt=Math.max(0,Math.min(ms-last,100))/1000;
+      kph=val.kspd?(kph+dt*.15*val.kspd)%(2*Math.PI):0;rph=val.rspd?(rph+dt*val.rspd)%(2*Math.PI):0;nph=val.nspd?(nph+Math.max(0,Math.min(ms-last,100))/1000*2*val.nspd)%(2*Math.PI):0;phase=(phase+Math.min(ms-last,100)/1000*val.hue*3)%(2*Math.PI);last=ms;}
     if(!buf.length||(media===v&&v.readyState<2))return;
     gl.viewport(0,0,c.width,c.height);
     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,src);
@@ -198,7 +202,12 @@ else{
     gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,buf[1-n].t);
     gl.useProgram(A);const U=k=>gl.getUniformLocation(A,k);
     gl.uniform1i(U('prev'),1);gl.uniform1f(U('t'),ms/1000);gl.uniform1f(U('asp'),c.width/c.height);
-    gl.uniform1f(U('phase'),lp?lp.phase:phase);gl.uniform1f(U('L'),lp?lp.L:0);gl.uniform1f(U('mt'),lp?ms/1000:mt);gl.uniform1f(U('nph'),!lp?nph:lp.L?ms/1000/lp.L*turns(val.nspd*2,lp.L)*2*Math.PI:ms/1000*2*val.nspd);gl.uniform1f(U('m'),lp?val.spd*2:1);
+    gl.uniform1f(U('phase'),lp?lp.phase:phase);gl.uniform1f(U('L'),lp?lp.L:0);gl.uniform1f(U('mt'),lp?ms/1000:mt);gl.uniform1f(U('nph'),!lp?nph:lp.L?ms/1000/lp.L*turns(val.nspd*2,lp.L)*2*Math.PI:ms/1000*2*val.nspd);const slice=2*Math.PI/Math.floor(2+val.kal*10),w=.15*val.kspd;
+    // in a loop, each rotation must finish a whole number of repeats
+    const kLoop=lp&&lp.L&&w?Math.sign(w)*Math.max(1,Math.round(Math.abs(w)*lp.L/slice))*slice:0;
+    gl.uniform1f(U('kph'),!lp?kph:lp.L?ms/1000/lp.L*kLoop:ms/1000*w);
+    gl.uniform1f(U('rph'),!lp?rph:lp.L?ms/1000/lp.L*turns(val.rspd,lp.L)*2*Math.PI:ms/1000*val.rspd);
+    gl.uniform1f(U('m'),lp?val.spd*2:1);
     for(const k in val)gl.uniform1f(U(k),val[k]);
     gl.bindFramebuffer(gl.FRAMEBUFFER,buf[n].f);gl.drawArrays(gl.TRIANGLES,0,3);
     gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.useProgram(B);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,src);gl.uniform1i(gl.getUniformLocation(B,'orig'),1);for(const k of ['bri','con','gam','amt'])gl.uniform1f(gl.getUniformLocation(B,k),val[k]);
@@ -269,8 +278,8 @@ function showLive(){
   r.hidden=$('live').hidden=true;c.hidden=false;if(media===v)v.play().catch(()=>{});
 }
 $('live').onclick=showLive;
-for(const id of ['sliders','presets','rand','reset','file','gif','vside','vrate','arate','gside','gfps','gcol','gdith','nl','pong','xfade','mute','dur','play','snap','rec'])
-  $(id).addEventListener(['sliders','file','gif','vside','vrate','arate','gside','gfps','gcol','gdith','nl','pong','xfade','mute','dur'].includes(id)?'input':'click',showLive,true);
+for(const id of ['sliders','presets','rand','reset','file','gif','vside','vrate','arate','gshare','gside','gfps','gcol','gdith','nl','pong','xfade','mute','dur','play','snap','rec'])
+  $(id).addEventListener(['sliders','file','gif','gshare','vside','vrate','arate','gside','gfps','gcol','gdith','nl','pong','xfade','mute','dur'].includes(id)?'input':'click',showLive,true);
 $('gif').onchange=()=>{$('gifopts').hidden=!$('gif').checked;$('mp4opts').hidden=$('gif').checked};
 // turns pixels into palette numbers, with optional dithering
 function indexed(G,d,w,pal,mode){
@@ -356,6 +365,13 @@ async function render(){
     }
     await output?.start();
     const sounded=as?as.add(audio):null;
+    const shared=gif&&$('gshare').checked,held=[],sample=[];
+    const perFrame=Math.ceil(300000/Math.ceil(count*fps/30));
+    const write=(d,n,palette)=>{
+      const delay=(Math.round((n+1)*100/fps)-Math.round(n*100/fps))*10;
+      // with a shared palette, only the first frame stores it in the file
+      enc.writeFrame(indexed(G,d,small.width,palette,dith),small.width,small.height,{palette:shared&&n?undefined:palette,delay,repeat:0});
+    };
     const source=photo?null:frames(sink,ids.map(i=>order[i]),start),tail=[];
     for(let s=0;s<ids.length;s++){
       if(cancel)throw new Error('cancelled');
@@ -370,14 +386,27 @@ async function render(){
         g.globalAlpha=1;g.drawImage(c,0,0);
         if(i<fade){g.globalAlpha=1-i/fade;g.drawImage(tail[i],0,0)}
         if(!gif)await vs.add(i/30,1/30);
-        else if(i%(30/fps)===0){
-          const n=i*fps/30,delay=(Math.round((n+1)*100/fps)-Math.round(n*100/fps))*10;
+        else if(i===0||Math.floor(i*fps/30)!==Math.floor((i-1)*fps/30)){
           sg.drawImage(mix,0,0,small.width,small.height);
-          const d=sg.getImageData(0,0,small.width,small.height).data,palette=G.quantize(d,colors);
-          enc.writeFrame(indexed(G,d,small.width,palette,dith),small.width,small.height,{palette,delay,repeat:0});
+          const d=sg.getImageData(0,0,small.width,small.height).data;
+          if(shared){
+            // keep the frame for later and collect some of its colors
+            const px=d.length/4,step=Math.max(1,Math.floor(px/perFrame));
+            for(let p=held.length%step;p<px;p+=step)sample.push(d[p*4],d[p*4+1],d[p*4+2],255);
+            held.push(await new Promise(r=>small.toBlob(r)));
+          }else write(d,Math.floor(i*fps/30),G.quantize(d,colors));
         }
       }
       if(s%15===0){msg('Rendering: '+Math.round(s/ids.length*100)+'%');await new Promise(r=>setTimeout(r))}
+    }
+    if(shared){
+      const palette=G.quantize(Uint8Array.from(sample),colors);
+      for(let n=0;n<held.length;n++){
+        if(cancel)throw new Error('cancelled');
+        const frame=await createImageBitmap(held[n]);sg.drawImage(frame,0,0);frame.close();
+        write(sg.getImageData(0,0,small.width,small.height).data,n,palette);
+        if(n%5===0){msg('Writing GIF: '+Math.round(n/held.length*100)+'%');await new Promise(r=>setTimeout(r))}
+      }
     }
     await sounded;
     if(gif){enc.finish();blob=new Blob([enc.bytes()],{type:'image/gif'})}
